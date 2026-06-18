@@ -44,9 +44,11 @@ export const useAnnotationStore = create<AnnotationState>((set, get) => ({
   actions: {
     fetchAnnotations: (contractId, versionId) => {
       const allAnnotations = initializeAnnotations();
-      const filtered = findAnnotationsByContract(contractId, versionId);
+      const filtered = allAnnotations.filter(
+        a => a.contractId === contractId && (!versionId || a.versionId === versionId)
+      );
       const enriched = filtered.map(enrichAnnotationWithUsers);
-      set({ annotations: enriched.length > 0 ? enriched : allAnnotations.filter(a => a.contractId === contractId) });
+      set({ annotations: enriched, currentVersionId: versionId || null });
     },
     createAnnotation: async (data) => {
       const currentUser = useAuthStore.getState().currentUser;
@@ -58,6 +60,7 @@ export const useAnnotationStore = create<AnnotationState>((set, get) => ({
         color: currentUser.color,
         status: 'open',
         discussions: [],
+        position: data.position,
         createdAt: new Date().toISOString(),
       };
 

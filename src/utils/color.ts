@@ -1,24 +1,27 @@
 import type { AnnotationType, ContractStatus, ContractUrgency } from '../types';
 import type { UserRole } from '../types/user';
 
-export const annotationColors: Record<AnnotationType, { bg: string; text: string; border: string; light: string }> = {
+export const annotationColors: Record<AnnotationType, { bg: string; text: string; border: string; light: string; label: string }> = {
   risk: {
     bg: 'bg-red-500',
     text: 'text-red-600',
     border: 'border-red-500',
-    light: 'bg-red-50'
+    light: 'bg-red-50',
+    label: '风险提示'
   },
   suggestion: {
     bg: 'bg-amber-500',
     text: 'text-amber-600',
     border: 'border-amber-500',
-    light: 'bg-amber-50'
+    light: 'bg-amber-50',
+    label: '建议修改'
   },
   supplement: {
     bg: 'bg-blue-500',
     text: 'text-blue-600',
     border: 'border-blue-500',
-    light: 'bg-blue-50'
+    light: 'bg-blue-50',
+    label: '需补充'
   }
 };
 

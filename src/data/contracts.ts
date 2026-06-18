@@ -254,13 +254,15 @@ export const enrichContractWithUsers = (contract: Contract): Contract => {
     ...contract,
     currentLawyer: contract.currentLawyer || findUserById(contract.currentLawyerId),
     submitter: contract.submitter || findUserById(contract.submitterId),
+    finalOpinion: contract.finalOpinion
+      ? {
+          ...contract.finalOpinion,
+          lawyer: contract.finalOpinion.lawyer || findUserById(contract.finalOpinion.lawyerId),
+        }
+      : undefined,
     versions: contract.versions.map(v => ({
       ...v,
       uploader: v.uploader || findUserById(v.uploaderId)
     }))
   };
-};
-
-export const findContractById = (id: string): Contract | undefined => {
-  return mockContracts.find(c => c.id === id);
 };

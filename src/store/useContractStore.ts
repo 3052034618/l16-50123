@@ -1,9 +1,10 @@
 import { create } from 'zustand';
-import type { Contract, ContractFilter, CreateContractData, Signature } from '../types/contract';
-import { mockContracts, enrichContractWithUsers, findContractById } from '../data/contracts';
+import type { Contract, ContractFilter, CreateContractData, Signature, FinalOpinion } from '../types/contract';
+import { mockContracts, enrichContractWithUsers } from '../data/contracts';
 import { loadFromStorage, saveToStorage, STORAGE_KEYS } from '../utils/storage';
 import { fileToBase64, generateVersionNumber } from '../utils/file';
 import { getLawyers } from '../data/users';
+import { useAuthStore } from './useAuthStore';
 
 interface ContractState {
   contracts: Contract[];
@@ -23,6 +24,7 @@ interface ContractState {
     setFilters: (filters: Partial<ContractFilter>) => void;
     addSignature: (signature: Omit<Signature, 'id' | 'signedAt'>) => void;
     getSignaturesForContract: (contractId: string) => Signature[];
+    setFinalOpinion: (contractId: string, content: string) => void;
     getStatistics: () => {
       departmentStats: { name: string; count: number; avgDays: number }[];
       riskStats: { type: string; count: number }[];
@@ -57,7 +59,12 @@ export const useContractStore = create<ContractState>((set, get) => ({
       set({ contracts });
     },
     fetchContract: (id) => {
-      const contract = findContractById(id);
+      const state = get();
+      let contract = state.contracts.find(c => c.id === id);
+      if (!contract) {
+        const stored = loadFromStorage<Contract[]>(STORAGE_KEYS.CONTRACTS, []);
+        contract = stored.find(c => c.id === id);
+      }
       if (contract) {
         const enriched = enrichContractWithUsers(contract);
         set({
@@ -70,9 +77,12 @@ export const useContractStore = create<ContractState>((set, get) => ({
       const lawyers = getLawyers();
       const randomLawyer = lawyers[Math.floor(Math.random() * lawyers.length)];
       const fileContent = await fileToBase64(data.file);
+      const currentUser = useAuthStore.getState().currentUser;
+      const versionId = `version-${Date.now()}-1`;
+      const contractId = `contract-${Date.now()}`;
 
       const newContract: Contract = {
-        id: `contract-${Date.now()}`,
+        id: contractId,
         title: data.title,
         type: data.type,
         status: 'pending',
@@ -84,18 +94,20 @@ export const useContractStore = create<ContractState>((set, get) => ({
         expectedSignDate: data.expectedSignDate,
         currentLawyerId: randomLawyer.id,
         currentLawyer: randomLawyer,
-        submitterId: get().currentContract?.submitterId || 'user-1',
+        submitterId: currentUser.id,
+        submitter: currentUser,
         versions: [
           {
-            id: `version-${Date.now()}-1`,
+            id: versionId,
             version: 'v1.0',
-            contractId: '',
+            contractId,
             fileName: data.file.name,
             fileType: data.file.type,
             fileSize: data.file.size,
             fileContent,
             changeLog: '初始版本',
-            uploaderId: get().currentContract?.submitterId || 'user-1',
+            uploaderId: currentUser.id,
+            uploader: currentUser,
             createdAt: new Date().toISOString(),
           },
         ],
@@ -103,12 +115,10 @@ export const useContractStore = create<ContractState>((set, get) => ({
         updatedAt: new Date().toISOString(),
       };
 
-      newContract.versions[0].contractId = newContract.id;
-
       set((state) => {
         const contracts = [...state.contracts, newContract];
         saveToStorage(STORAGE_KEYS.CONTRACTS, contracts);
-        return { contracts, currentContract: newContract };
+        return { contracts, currentContract: newContract, currentVersionId: versionId };
       });
 
       return newContract;
@@ -136,7 +146,7 @@ export const useContractStore = create<ContractState>((set, get) => ({
 
       const versionNumbers = contract.versions.map((v) => v.version);
       const newVersion = generateVersionNumber(versionNumbers);
-      const currentUser = get().currentContract?.submitterId || 'user-1';
+      const currentUser = useAuthStore.getState().currentUser;
 
       const newVersionObj = {
         id: `version-${Date.now()}`,
@@ -147,7 +157,8 @@ export const useContractStore = create<ContractState>((set, get) => ({
         fileSize: file.size,
         fileContent,
         changeLog,
-        uploaderId: currentUser,
+        uploaderId: currentUser.id,
+        uploader: currentUser,
         createdAt: new Date().toISOString(),
       };
 
@@ -197,6 +208,19 @@ export const useContractStore = create<ContractState>((set, get) => ({
     },
     getSignaturesForContract: (contractId) => {
       return get().signatures.filter((s) => s.contractId === contractId);
+    },
+    setFinalOpinion: (contractId, content) => {
+      const currentUser = useAuthStore.getState().currentUser;
+      const finalOpinion: FinalOpinion = {
+        content,
+        lawyerId: currentUser.id,
+        lawyer: currentUser,
+        createdAt: new Date().toISOString(),
+      };
+      get().actions.updateContract(contractId, {
+        finalOpinion,
+        status: 'approved',
+      });
     },
     getStatistics: () => {
       const contracts = get().contracts;

@@ -35,6 +35,13 @@ export interface ContractVersion {
   createdAt: string;
 }
 
+export interface FinalOpinion {
+  content: string;
+  lawyerId: string;
+  lawyer?: User;
+  createdAt: string;
+}
+
 export interface Contract {
   id: string;
   title: string;
@@ -50,6 +57,7 @@ export interface Contract {
   currentLawyer?: User;
   submitterId: string;
   submitter?: User;
+  finalOpinion?: FinalOpinion;
   versions: ContractVersion[];
   createdAt: string;
   updatedAt: string;

@@ -30,6 +30,7 @@ interface SelectionState {
   startOffset: number;
   endOffset: number;
   position: { x: number; y: number };
+  annoPosition: { top: number; left: number; width: number; height: number };
 }
 
 export function DocumentViewer({
@@ -51,6 +52,7 @@ export function DocumentViewer({
   const [selectedAnnotationType, setSelectedAnnotationType] = useState<AnnotationType | null>(null);
   const [selection, setSelection] = useState<SelectionState | null>(null);
   const [pageHeight, setPageHeight] = useState<number>(0);
+  const [pageContainer, setPageContainer] = useState<HTMLDivElement | null>(null);
 
   const documentRef = useRef<HTMLDivElement>(null);
   const { actions } = useAnnotationStore();
@@ -63,18 +65,27 @@ export function DocumentViewer({
   const handleTextSelection = useCallback(() => {
     if (readOnly) return;
 
-    const selection = window.getSelection();
-    if (!selection || selection.isCollapsed) {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed) {
       setSelection(null);
       return;
     }
 
-    const range = selection.getRangeAt(0);
+    const range = sel.getRangeAt(0);
     const rect = range.getBoundingClientRect();
-    const selectedText = selection.toString().trim();
+    const selectedText = sel.toString().trim();
 
-    if (selectedText.length > 0 && documentRef.current) {
+    if (selectedText.length > 0 && documentRef.current && pageContainer) {
       const docRect = documentRef.current.getBoundingClientRect();
+      const pageRect = pageContainer.getBoundingClientRect();
+
+      const annoPosition = {
+        top: Math.max(0, rect.top - pageRect.top + pageContainer.scrollTop),
+        left: Math.max(20, rect.left - pageRect.left),
+        width: rect.width || Math.min(400, pageRect.width - 60),
+        height: rect.height || 24,
+      };
+
       setSelection({
         text: selectedText,
         startOffset: 0,
@@ -83,9 +94,10 @@ export function DocumentViewer({
           x: rect.left - docRect.left + rect.width / 2,
           y: rect.top - docRect.top,
         },
+        annoPosition,
       });
     }
-  }, [readOnly]);
+  }, [readOnly, pageContainer]);
 
   useEffect(() => {
     const handleMouseUp = () => {
@@ -99,7 +111,6 @@ export function DocumentViewer({
   const handleAnnotationTypeSelect = (type: AnnotationType) => {
     setSelectedAnnotationType(type);
     setShowAnnotationModal(true);
-    setSelection(null);
   };
 
   const handleCreateAnnotation = async () => {
@@ -114,6 +125,7 @@ export function DocumentViewer({
       selectedText: selection.text,
       type: selectedAnnotationType,
       content: annotationContent.trim(),
+      position: selection.annoPosition,
     });
 
     setShowAnnotationModal(false);
@@ -204,7 +216,10 @@ export function DocumentViewer({
         </div>
       )}
 
-      <div className="flex-1 overflow-auto p-6 flex justify-center">
+      <div
+        className="flex-1 overflow-auto p-6 flex justify-center"
+        ref={(el) => { if (el) setPageContainer(el); }}
+      >
         <div
           className="relative bg-white shadow-xl rounded-lg overflow-hidden"
           style={{ width: `calc(612px * ${scale})` }}
@@ -230,53 +245,66 @@ export function DocumentViewer({
                   <h3 className="font-semibold text-slate-700 mb-4" style={{ fontFamily: "'Noto Serif SC', serif" }}>
                     {fileName}
                   </h3>
-                  <div className="space-y-4 text-sm text-slate-600">
-                    <div className="p-3 bg-white border border-slate-200 rounded">
-                      <p className="font-medium text-slate-700 mb-1">第一条</p>
+                  <div className="space-y-4 text-sm text-slate-600" id="demo-clauses">
+                    <div id="clause-1" className="p-3 bg-white border border-slate-200 rounded relative">
+                      <p className="font-medium text-slate-700 mb-1">第一条 付款条款</p>
                       <p>甲方应于合同签订后30日内支付全部款项。</p>
                     </div>
-                    <div className="p-3 bg-white border border-slate-200 rounded">
-                      <p className="font-medium text-slate-700 mb-1">第二条</p>
+                    <div id="clause-2" className="p-3 bg-white border border-slate-200 rounded relative">
+                      <p className="font-medium text-slate-700 mb-1">第二条 违约责任</p>
                       <p>违约方应赔偿守约方的全部损失，包括但不限于直接损失和间接损失。</p>
                     </div>
-                    <div className="p-3 bg-white border border-slate-200 rounded">
-                      <p className="font-medium text-slate-700 mb-1">第三条</p>
+                    <div id="clause-3" className="p-3 bg-white border border-slate-200 rounded relative">
+                      <p className="font-medium text-slate-700 mb-1">第三条 保密条款</p>
                       <p>保密期限为合同终止后1年，保密信息包括商业秘密、技术资料等。</p>
                     </div>
-                    <div className="p-3 bg-white border border-slate-200 rounded">
-                      <p className="font-medium text-slate-700 mb-1">第四条</p>
+                    <div id="clause-4" className="p-3 bg-white border border-slate-200 rounded relative">
+                      <p className="font-medium text-slate-700 mb-1">第四条 争议解决</p>
                       <p>所有因本合同产生的争议，双方应友好协商解决；协商不成的，提交甲方所在地人民法院诉讼解决。</p>
                     </div>
                   </div>
-                  {annotations.map((anno, idx) => (
-                    <div
-                      key={anno.id}
-                      className={`mt-4 p-3 rounded-lg border-l-4 cursor-pointer transition-all ${
-                        selectedAnnotationId === anno.id
-                          ? 'ring-2 ring-indigo-500'
-                          : 'hover:shadow-md'
-                      }`}
-                      style={{
-                        backgroundColor: anno.color + '15',
-                        borderColor: anno.color,
-                      }}
-                      onClick={() => onAnnotationClick?.(anno)}
-                    >
-                      <div className="flex items-center gap-2 mb-2">
-                        <span
-                          className="w-3 h-3 rounded-full"
-                          style={{ backgroundColor: anno.color }}
-                        />
-                        <span className="text-xs font-medium" style={{ color: anno.color }}>
-                          {annotationColors[anno.type]?.text || 'text-slate-600'}
-                        </span>
+                  {annotations.map((anno, idx) => {
+                    const pos = anno.position || {
+                      top: 80 + idx * 140,
+                      left: 20,
+                      width: 460,
+                      height: 24,
+                    };
+                    return (
+                      <div
+                        key={anno.id}
+                        className={`mt-0 p-3 rounded-lg border-l-4 cursor-pointer transition-all absolute ${
+                          selectedAnnotationId === anno.id
+                            ? 'ring-2 ring-indigo-500 z-20'
+                            : 'hover:shadow-md z-10'
+                        }`}
+                        style={{
+                          top: pos.top,
+                          left: pos.left,
+                          width: pos.width,
+                          backgroundColor: anno.color + '25',
+                          borderColor: anno.color,
+                        }}
+                        onClick={() => onAnnotationClick?.(anno)}
+                      >
+                        <div className="flex items-center gap-2 mb-2">
+                          <span
+                            className="w-3 h-3 rounded-full"
+                            style={{ backgroundColor: anno.color }}
+                          />
+                          <span className="text-xs font-medium" style={{ color: anno.color }}>
+                            {annotationColors[anno.type]?.label || '批注'}
+                          </span>
+                          <span className="text-xs text-slate-400 ml-auto">{anno.author?.name}</span>
+                        </div>
+                        <p className="text-xs text-slate-500 bg-white/60 px-2 py-1 rounded italic line-clamp-2 mb-1">
+                          "{anno.selectedText}"
+                        </p>
+                        <p className="text-sm text-slate-700">{anno.content}</p>
                       </div>
-                      <p className="text-xs text-slate-500 line-through decoration-wavy decoration-red-400">
-                        {anno.selectedText}
-                      </p>
-                      <p className="text-sm text-slate-700 mt-2">{anno.content}</p>
-                    </div>
-                  ))}
+                    );
+                  })}
+                  <div style={{ height: annotations.length * 90 + 400 }} className="w-full" />
                 </div>
               </div>
             }
@@ -292,7 +320,7 @@ export function DocumentViewer({
           </Document>
 
           {annotations
-            .filter((a) => a.pageNumber === pageNumber)
+            .filter((a) => a.pageNumber === pageNumber && a.position)
             .map((annotation) => (
               <div
                 key={annotation.id}
@@ -302,9 +330,9 @@ export function DocumentViewer({
                     : 'hover:ring-1 hover:ring-slate-400'
                 }`}
                 style={{
-                  left: 20,
-                  top: 50 + Math.random() * 200,
-                  width: 'calc(100% - 40px)',
+                  left: annotation.position!.left,
+                  top: annotation.position!.top,
+                  width: annotation.position!.width,
                   padding: '8px 12px',
                   borderRadius: '4px',
                   backgroundColor: annotation.color + '25',

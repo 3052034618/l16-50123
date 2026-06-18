@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { ArrowLeft, FileText, User, Calendar, Building, Projector, DollarSign, Clock, AlertTriangle, Upload, Eye, Edit3, ThumbsUp, Signature, MessageSquare } from 'lucide-react';
+import { ArrowLeft, FileText, User, Calendar, Building, Projector, DollarSign, Clock, AlertTriangle, Upload, Eye, Edit3, ThumbsUp, Signature, MessageSquare, Gavel } from 'lucide-react';
 import { useContractStore } from '../store/useContractStore';
 import { useAnnotationStore } from '../store/useAnnotationStore';
 import { useAuthStore } from '../store/useAuthStore';
@@ -33,7 +33,6 @@ export default function ContractDetail() {
   useEffect(() => {
     if (id) {
       actions.fetchContract(id);
-      annotationActions.fetchAnnotations(id);
     }
     return () => {
       annotationActions.clearAnnotations();
@@ -42,9 +41,10 @@ export default function ContractDetail() {
 
   useEffect(() => {
     if (currentContract && currentVersionId) {
+      annotationActions.fetchAnnotations(currentContract.id, currentVersionId);
       annotationActions.setCurrentVersion(currentVersionId);
     }
-  }, [currentContract, currentVersionId, annotationActions]);
+  }, [currentContract?.id, currentVersionId, annotationActions]);
 
   if (!currentContract) {
     return (
@@ -98,7 +98,7 @@ export default function ContractDetail() {
 
   const handleApprove = async () => {
     if (!finalOpinion.trim()) return;
-    actions.updateContract(currentContract.id, { status: 'approved' });
+    actions.setFinalOpinion(currentContract.id, finalOpinion.trim());
     setShowFinalOpinionModal(false);
     setFinalOpinion('');
   };
@@ -315,6 +315,62 @@ export default function ContractDetail() {
               )}
             </CardContent>
           </Card>
+
+          {currentContract.finalOpinion && (
+            <Card className="border-2 border-indigo-100 bg-gradient-to-br from-indigo-50/50 to-white">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base flex items-center gap-2">
+                  <Gavel className="w-4 h-4 text-indigo-600" />
+                  最终审查意见
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-3">
+                  <div className="p-4 bg-white rounded-lg border border-slate-100 shadow-sm">
+                    <p className="text-slate-700 leading-relaxed whitespace-pre-wrap">
+                      {currentContract.finalOpinion.content}
+                    </p>
+                  </div>
+                  <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                    <div className="flex items-center gap-2">
+                      <Avatar
+                        src={currentContract.finalOpinion.lawyer?.avatar}
+                        name={currentContract.finalOpinion.lawyer?.name}
+                        size="sm"
+                      />
+                      <div>
+                        <p className="text-sm font-medium text-slate-700">
+                          {currentContract.finalOpinion.lawyer?.name}
+                        </p>
+                        <p className="text-xs text-slate-400">
+                          {currentContract.finalOpinion.lawyer?.department}
+                        </p>
+                      </div>
+                    </div>
+                    <p className="text-xs text-slate-400">
+                      {formatDateTime(currentContract.finalOpinion.createdAt)}
+                    </p>
+                  </div>
+                  {currentContract.status === 'approved' && (
+                    <div className="pt-2">
+                      <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium bg-emerald-100 text-emerald-700">
+                        <ThumbsUp className="w-3 h-3" />
+                        审查通过，可进入签署流程
+                      </span>
+                    </div>
+                  )}
+                  {currentContract.status === 'revising' && (
+                    <div className="pt-2">
+                      <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium bg-amber-100 text-amber-700">
+                        <AlertTriangle className="w-3 h-3" />
+                        需业务部门修改后重新提交
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          )}
 
           <Card>
             <CardHeader>

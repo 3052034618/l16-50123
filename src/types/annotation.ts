@@ -14,6 +14,13 @@ export interface Discussion {
   createdAt: string;
 }
 
+export interface AnnotationPosition {
+  top: number;
+  left: number;
+  width: number;
+  height: number;
+}
+
 export interface Annotation {
   id: string;
   contractId: string;
@@ -29,6 +36,7 @@ export interface Annotation {
   color: string;
   status: AnnotationStatus;
   discussions: Discussion[];
+  position?: AnnotationPosition;
   createdAt: string;
 }
 
@@ -41,4 +49,5 @@ export interface CreateAnnotationData {
   selectedText: string;
   type: AnnotationType;
   content: string;
+  position?: AnnotationPosition;
 }

@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Users, CheckCircle, MessageSquare, Eye, FileText } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Users, CheckCircle, MessageSquare, Eye, FileText, XCircle, Gavel } from 'lucide-react';
 import { useContractStore } from '../store/useContractStore';
 import { useAnnotationStore } from '../store/useAnnotationStore';
 import { useAuthStore } from '../store/useAuthStore';
@@ -10,6 +10,7 @@ import { AnnotationToolbar } from '../components/features/AnnotationToolbar';
 import { StatusBadge } from '../components/features/StatusBadge';
 import { Button } from '../components/ui/Button';
 import { Avatar } from '../components/ui/Avatar';
+import { Textarea } from '../components/ui/Textarea';
 import type { Annotation } from '../types';
 
 export default function ContractReview() {
@@ -19,11 +20,11 @@ export default function ContractReview() {
   const { annotations, selectedAnnotation, activeAnnotationTool, actions: annotationActions } = useAnnotationStore();
   const currentUser = useAuthStore((state) => state.currentUser);
   const [showReviewSummary, setShowReviewSummary] = useState(false);
+  const [finalOpinionContent, setFinalOpinionContent] = useState('');
 
   useEffect(() => {
     if (id) {
       contractActions.fetchContract(id);
-      annotationActions.fetchAnnotations(id);
     }
     return () => {
       annotationActions.clearAnnotations();
@@ -34,9 +35,10 @@ export default function ContractReview() {
 
   useEffect(() => {
     if (currentContract && currentVersionId) {
+      annotationActions.fetchAnnotations(currentContract.id, currentVersionId);
       annotationActions.setCurrentVersion(currentVersionId);
     }
-  }, [currentContract, currentVersionId, annotationActions]);
+  }, [currentContract?.id, currentVersionId, annotationActions]);
 
   const contractAnnotations = useMemo(() => {
     if (!currentContract) return [];
@@ -81,11 +83,27 @@ export default function ContractReview() {
   };
 
   const handleSubmitRevision = () => {
-    if (currentContract) {
-      contractActions.updateStatus(currentContract.id, 'revising');
-      setShowReviewSummary(false);
-      navigate(`/contracts/${currentContract.id}`);
-    }
+    if (!currentContract || !finalOpinionContent.trim()) return;
+    contractActions.updateContract(currentContract.id, {
+      status: 'revising',
+      finalOpinion: {
+        content: finalOpinionContent.trim(),
+        lawyerId: currentUser.id,
+        lawyer: currentUser,
+        createdAt: new Date().toISOString(),
+      },
+    });
+    setShowReviewSummary(false);
+    setFinalOpinionContent('');
+    navigate(`/contracts/${currentContract.id}`);
+  };
+
+  const handleApprove = () => {
+    if (!currentContract || !finalOpinionContent.trim()) return;
+    contractActions.setFinalOpinion(currentContract.id, finalOpinionContent.trim());
+    setShowReviewSummary(false);
+    setFinalOpinionContent('');
+    navigate(`/contracts/${currentContract.id}`);
   };
 
   if (!currentContract || !currentVersion) {
@@ -201,12 +219,15 @@ export default function ContractReview() {
 
       {showReviewSummary && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full mx-4 overflow-hidden">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full mx-4 overflow-hidden max-h-[90vh] flex flex-col">
             <div className="px-6 py-4 bg-gradient-to-r from-indigo-600 to-purple-600">
-              <h2 className="text-lg font-semibold text-white">审查完成确认</h2>
-              <p className="text-sm text-indigo-100 mt-1">请确认审查意见后提交给业务部门修改</p>
+              <h2 className="text-lg font-semibold text-white">
+                <Gavel className="w-5 h-5 inline mr-2" />
+                出具审查结论
+              </h2>
+              <p className="text-sm text-indigo-100 mt-1">请填写最终审查意见并选择审查结果</p>
             </div>
-            <div className="p-6 space-y-6">
+            <div className="p-6 space-y-6 overflow-y-auto flex-1">
               <div className="grid grid-cols-3 gap-4">
                 <div className="text-center p-4 bg-red-50 rounded-xl">
                   <div className="text-2xl font-bold text-red-600">{openRisks.length}</div>
@@ -250,7 +271,7 @@ export default function ContractReview() {
               {openRisks.length > 0 && (
                 <div>
                   <h3 className="text-sm font-medium text-slate-700 mb-3">主要风险点</h3>
-                  <div className="space-y-2 max-h-48 overflow-y-auto">
+                  <div className="space-y-2 max-h-32 overflow-y-auto">
                     {openRisks.slice(0, 5).map((risk) => (
                       <div
                         key={risk.id}
@@ -274,14 +295,41 @@ export default function ContractReview() {
                 </div>
               )}
 
-              <div className="flex justify-end gap-3 pt-2">
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-2">
+                  <span className="text-red-500 mr-1">*</span>最终审查意见
+                </label>
+                <Textarea
+                  value={finalOpinionContent}
+                  onChange={(e) => setFinalOpinionContent(e.target.value)}
+                  placeholder="请详细说明审查结论，包括需要修改的重点、注意事项、是否可通过等..."
+                  className="min-h-[120px]"
+                  autoFocus
+                />
+              </div>
+
+              <div className="flex justify-between gap-3 pt-2 border-t border-slate-100">
                 <Button variant="outline" onClick={() => setShowReviewSummary(false)}>
                   返回继续审查
                 </Button>
-                <Button onClick={handleSubmitRevision}>
-                  <ArrowRight className="w-4 h-4 mr-2" />
-                  提交修改意见
-                </Button>
+                <div className="flex gap-3">
+                  <Button
+                    variant="danger"
+                    onClick={handleSubmitRevision}
+                    disabled={!finalOpinionContent.trim()}
+                  >
+                    <XCircle className="w-4 h-4 mr-2" />
+                    退回修改
+                  </Button>
+                  <Button
+                    onClick={handleApprove}
+                    disabled={!finalOpinionContent.trim()}
+                    className="!bg-emerald-600 hover:!bg-emerald-700"
+                  >
+                    <CheckCircle className="w-4 h-4 mr-2" />
+                    审查通过
+                  </Button>
+                </div>
               </div>
             </div>
           </div>
